@@ -307,6 +307,25 @@ async def test_environment_outside_the_five_is_refused_naming_the_field(
 
 
 @pytest.mark.asyncio
+async def test_a_stage_alert_is_admitted_as_another_alert_and_production_keeps_its_key(ingest):
+    """Requirements: REV-85; alert operations 3 and 5. Omitted means production."""
+    pytest.importorskip("keep.ingestion.gateway")
+    keys = {}
+    for environment in (None, "production", "stage"):
+        payload = v2() if environment is None else dict(v2(), environment=environment)
+        response = await post(
+            ingest, "/api/ingest/v2/alerts", canonical(payload), **gateway_headers()
+        )
+        assert response.status_code == 202, response.text
+        _, _, value = ingest.publisher.records[-1]
+        record = json.loads(value)
+        assert json.loads(record["raw_json"]).get("environment") == environment
+        keys[environment] = record["key_field"]
+    assert keys["production"] == keys[None]
+    assert keys["stage"] != keys[None]
+
+
+@pytest.mark.asyncio
 async def test_non_json_and_oversized_bodies_are_rejected_before_parsing(ingest):
     text = await post(ingest, "/api/ingest/v1/alerts", b"{}", **{"content-type": "text/plain"})
     assert text.status_code == 415
