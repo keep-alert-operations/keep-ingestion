@@ -281,6 +281,51 @@ async def test_one_parse_per_request(ingest, version, shape, status, records):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("version", "environment", "code"),
+    [("v2", "prod", "invalid_enum"), ("v2", "Stage", "invalid_enum"), ("v1", "stage", None)],
+)
+async def test_environment_outside_the_five_is_refused_naming_the_field(
+    ingest, version, environment, code
+):
+    """Requirements: REV-85; alert operations 3 and 5. A v1 alert has no environment."""
+    headers = {}
+    if version == "v2":
+        pytest.importorskip("keep.ingestion.gateway")
+        headers = gateway_headers()
+    make = v1 if version == "v1" else v2
+    body = canonical(dict(make(), environment=environment))
+    response = await post(ingest, f"/api/ingest/{version}/alerts", body, **headers)
+    assert response.status_code == 422
+    (result,) = response.json()["results"]
+    if code:
+        assert result["error"]["code"] == code
+        assert result["error"]["fields"] == [{"path": "environment"}]
+    else:
+        assert result["error"]["code"] == "invalid_fields"
+    assert not ingest.publisher.records
+
+
+@pytest.mark.asyncio
+async def test_a_stage_alert_is_admitted_as_another_alert_and_production_keeps_its_key(ingest):
+    """Requirements: REV-85; alert operations 3 and 5. Omitted means production."""
+    pytest.importorskip("keep.ingestion.gateway")
+    keys = {}
+    for environment in (None, "production", "stage"):
+        payload = v2() if environment is None else dict(v2(), environment=environment)
+        response = await post(
+            ingest, "/api/ingest/v2/alerts", canonical(payload), **gateway_headers()
+        )
+        assert response.status_code == 202, response.text
+        _, _, value = ingest.publisher.records[-1]
+        record = json.loads(value)
+        assert json.loads(record["raw_json"]).get("environment") == environment
+        keys[environment] = record["key_field"]
+    assert keys["production"] == keys[None]
+    assert keys["stage"] != keys[None]
+
+
+@pytest.mark.asyncio
 async def test_non_json_and_oversized_bodies_are_rejected_before_parsing(ingest):
     text = await post(ingest, "/api/ingest/v1/alerts", b"{}", **{"content-type": "text/plain"})
     assert text.status_code == 415
