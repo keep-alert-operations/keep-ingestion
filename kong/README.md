@@ -67,7 +67,7 @@ clock observer must refresh the file, using its actual measurement:
 ```
 
 Allow decisions require finite absolute offset at most one second and evidence
-aged from minus one to sixty seconds. Missing, invalid, stale or unsynchronized
+aged from minus one to 120 seconds. Missing, invalid, stale or unsynchronized
 evidence fails closed. Expiring credentials compare their deadline with the
 serving node's UTC clock; UTC does not remove the documented near-boundary clock
 uncertainty. Revocation/disabled-policy denial remains effective without trusted

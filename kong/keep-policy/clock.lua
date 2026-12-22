@@ -24,6 +24,7 @@ function _M.trusted(conf)
   local offset, measured = evidence.offset_seconds, instant(evidence.measured_at)
   if type(offset) ~= "number" or offset ~= offset or math.abs(offset) > 1 or not measured then return false end
   local age = ngx.now() - measured
-  return age >= -1 and age <= 60
+  -- Same bound as keep-domain's clock_health.MAX_EVIDENCE_AGE_SECONDS (REV-89).
+  return age >= -1 and age <= 120
 end
 return _M
